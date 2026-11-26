@@ -1,0 +1,2587 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KHKT Kiosk Thư Viện Thông Minh — 2FA & Duyệt 2 Bước</title>
+  <!-- QR Scanner & QR Generator CDNs -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg-base: #0f172a;
+      --bg-card: #1e293b;
+      --bg-card-hover: #26354d;
+      --bg-input: #0b1220;
+      --border: #334155;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --success: #22c55e;
+      --success-soft: rgba(34, 197, 94, 0.15);
+      --warning: #f59e0b;
+      --warning-soft: rgba(245, 158, 11, 0.15);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.15);
+      --radius: 14px;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      min-height: 100vh;
+      line-height: 1.5;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    input, select, textarea {
+      font-family: inherit;
+      user-select: text;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Header Bar */
+    .topbar {
+      background: rgba(30, 41, 59, 0.92);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      backdrop-filter: blur(8px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-size: 1.08rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    .brand p {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 8px var(--success);
+    }
+
+    .dot.warn {
+      background: var(--warning);
+      box-shadow: 0 0 8px var(--warning);
+    }
+
+    .dot.err {
+      background: var(--danger);
+      box-shadow: 0 0 8px var(--danger);
+    }
+
+    .clock-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88rem;
+      color: var(--accent);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 10px;
+    }
+
+    /* Buttons & Inputs */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+      color: var(--text-main);
+      background: var(--bg-card);
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #082f49;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-success {
+      background: var(--success);
+      color: #052e16;
+    }
+
+    .btn-success:hover:not(:disabled) {
+      background: #16a34a;
+      color: #fff;
+    }
+
+    .btn-danger {
+      background: var(--danger-soft);
+      border-color: rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    .btn-ghost {
+      background: var(--bg-input);
+      border-color: var(--border);
+      color: var(--text-main);
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .btn-sm {
+      padding: 7px 12px;
+      font-size: 0.82rem;
+      border-radius: 8px;
+    }
+
+    .input, .select {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text-main);
+      font-size: 0.92rem;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .input:focus, .select:focus {
+      border-color: var(--accent);
+    }
+
+    /* Container Layout */
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      box-shadow: var(--shadow);
+    }
+
+    /* Kiosk Scan Stage */
+    .kiosk-scan-layout {
+      display: grid;
+      grid-template-columns: 1.25fr 0.95fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .kiosk-scan-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .scanner-box {
+      background: var(--bg-input);
+      border: 2px dashed rgba(56, 189, 248, 0.4);
+      border-radius: 14px;
+      padding: 12px;
+      min-height: 360px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #qr-reader {
+      width: 100%;
+      max-width: 520px;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .scanner-paused-badge {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.82);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      color: var(--accent);
+      font-weight: 600;
+      z-index: 5;
+    }
+
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    .step-item {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .step-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    /* Student Catalog Stage */
+    .student-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: var(--radius);
+      padding: 18px 22px;
+      margin-bottom: 22px;
+    }
+
+    .student-meta h2 {
+      font-size: 1.25rem;
+      color: var(--text-main);
+    }
+
+    .student-meta p {
+      font-size: 0.9rem;
+      color: var(--accent);
+    }
+
+    .catalog-toolbar {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .catalog-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+      gap: 16px;
+    }
+
+    .book-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .book-card:hover {
+      border-color: rgba(56, 189, 248, 0.55);
+      transform: translateY(-2px);
+    }
+
+    .book-category {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .book-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .book-token {
+      font-family: ui-monospace, monospace;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .stock-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    .badge-ok { background: var(--success-soft); color: #86efac; }
+    .badge-warn { background: var(--warning-soft); color: #fcd34d; }
+    .badge-err { background: var(--danger-soft); color: #fca5a5; }
+    .badge-info { background: var(--accent-soft); color: var(--accent); }
+
+    /* Pending Confirmation Card */
+    .pending-box {
+      max-width: 640px;
+      margin: 28px auto;
+      text-align: center;
+      padding: 34px 28px;
+    }
+
+    .pulse-ring {
+      width: 72px;
+      height: 72px;
+      margin: 0 auto 18px;
+      border-radius: 50%;
+      background: var(--warning-soft);
+      border: 2px solid var(--warning);
+      display: grid;
+      place-items: center;
+      color: var(--warning);
+      animation: pulse 1.8s infinite;
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45); }
+      70% { box-shadow: 0 0 0 18px rgba(245, 158, 11, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.82);
+      backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 60;
+    }
+
+    .modal-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      width: 100%;
+      max-width: 660px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    /* 2FA Virtual Keypad */
+    .pin-slots {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      margin: 14px 0 18px;
+    }
+
+    .pin-slot {
+      width: 64px;
+      height: 72px;
+      border-radius: 14px;
+      background: var(--bg-input);
+      border: 2px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 1.9rem;
+      font-weight: 800;
+      font-family: ui-monospace, monospace;
+      color: var(--accent);
+    }
+
+    .pin-slot.filled {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .keypad-layout {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 640px) {
+      .keypad-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .alpha-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 7px;
+      background: var(--bg-input);
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .numpad-3x4 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: var(--bg-input);
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .key-btn {
+      height: 46px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-main);
+      font-size: 1.05rem;
+      font-weight: 700;
+      font-family: ui-monospace, monospace;
+      cursor: pointer;
+      transition: background-color 0.1s ease, border-color 0.1s ease, transform 0.08s ease;
+    }
+
+    .key-btn:hover {
+      border-color: var(--accent);
+      background: var(--bg-card-hover);
+      color: var(--accent);
+    }
+
+    .key-btn:active {
+      transform: scale(0.95);
+    }
+
+    .key-btn.key-back {
+      background: var(--danger-soft);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .key-btn.key-ok {
+      background: var(--success);
+      color: #052e16;
+      border-color: var(--success);
+    }
+
+    /* Discreet Bottom-Right Admin Exit Button */
+    #btn-admin-exit {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      opacity: 0.15;
+      transition: opacity 0.2s ease, border-color 0.2s ease;
+      z-index: 40;
+    }
+
+    #btn-admin-exit:hover {
+      opacity: 0.85;
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Librarian Admin Dashboard */
+    .admin-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+    }
+
+    .tab-btn {
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tab-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg-input);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      color: var(--text-muted);
+      font-weight: 600;
+      background: rgba(30, 41, 59, 0.7);
+      white-space: nowrap;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    /* Printable QR Card */
+    .qr-card-preview {
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 14px;
+      padding: 20px;
+      max-width: 360px;
+      border: 2px solid #cbd5e1;
+      text-align: center;
+      margin-top: 16px;
+    }
+
+    .qr-card-preview h3 {
+      font-size: 1rem;
+      color: #0284c7;
+      margin-bottom: 4px;
+    }
+
+    .qr-graphic-box {
+      display: inline-block;
+      padding: 10px;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      margin: 12px 0;
+    }
+
+    .qr-2fa-highlight {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 4px 14px;
+      border-radius: 8px;
+      background: #0f172a;
+      color: #38bdf8;
+      font-family: ui-monospace, monospace;
+      font-size: 1.2rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+    }
+
+    /* Floating Toast Queue */
+    #toast-container {
+      position: fixed;
+      top: 78px;
+      right: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 90;
+      max-width: 400px;
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      background: var(--bg-card);
+      border: 1px solid var(--accent);
+      border-left: 5px solid var(--accent);
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      animation: slideIn 0.22s ease;
+    }
+
+    .toast.toast-warn {
+      border-color: var(--warning);
+      border-left-color: var(--warning);
+    }
+
+    .toast.toast-success {
+      border-color: var(--success);
+      border-left-color: var(--success);
+    }
+
+    .toast.toast-danger {
+      border-color: var(--danger);
+      border-left-color: var(--danger);
+    }
+
+    @keyframes slideIn {
+      from { transform: translateX(24px); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+
+    /* Print Isolation */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #printable-card-area, #printable-card-area * {
+        visibility: visible;
+      }
+      #printable-card-area {
+        position: absolute;
+        left: 0;
+        top: 0;
+        margin: 0;
+        box-shadow: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOP NAVIGATION / STATUS HEADER -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+          <path d="M9 10h6"/>
+          <path d="M12 7v6"/>
+        </svg>
+      </div>
+      <div>
+        <h1>HỆ THỐNG THƯ VIỆN KIOSK TỰ PHỤC VỤ</h1>
+        <p id="subtitle-mode">Chế độ Kiosk Học sinh • Xác thực 2FA & Duyệt 2 Bước Zero-Trust</p>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div class="status-pill" id="api-status-pill">
+        <span class="dot" id="api-status-dot"></span>
+        <span id="api-status-text">Sẵn sàng kết nối Cloud</span>
+      </div>
+      <div class="clock-badge" id="live-clock">--:--:--</div>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-open-api-config" title="Cấu hình URL Google Apps Script">
+        ⚙ API URL
+      </button>
+    </div>
+  </header>
+
+  <!-- FLOATING TOAST NOTIFICATIONS -->
+  <div id="toast-container" aria-live="polite"></div>
+
+  <!-- =======================================================================
+       VIEW 1: STUDENT KIOSK VIEW
+       ======================================================================= -->
+  <main id="view-kiosk" class="container">
+
+    <!-- STAGE 1: QR SCANNER -->
+    <section id="kiosk-stage-scan" class="kiosk-scan-layout">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
+          <div>
+            <h2 style="font-size:1.15rem;">Quét Thẻ QR Học Sinh</h2>
+            <p style="font-size:0.85rem; color:var(--text-muted);">Đưa mã QR cá nhân (`STU-xxxxxx`) vào khung camera</p>
+          </div>
+          <div style="min-width:230px;">
+            <select id="camera-select" class="select" aria-label="Chọn camera hoặc máy quét">
+              <option value="">Đang tìm camera...</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="scanner-box">
+          <div id="qr-reader"></div>
+          <div id="scanner-paused-overlay" class="scanner-paused-badge hidden">
+            <span>Camera đang tạm nghỉ (tiết kiệm CPU)</span>
+          </div>
+        </div>
+
+        <!-- USB HID Keyboard-Wedge / Manual Fallback -->
+        <form id="manual-qr-form" style="display:flex; gap:10px; margin-top:14px;">
+          <input
+            type="text"
+            id="manual-student-token"
+            class="input"
+            placeholder="Hoặc quét bằng đầu đọc USB HID / nhập mã STU-xxxxxx..."
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn-primary">Xác nhận mã</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2 style="font-size:1.15rem;">Quy trình Mượn Sách 2 Bước An Toàn</h2>
+        <div class="step-list">
+          <div class="step-item">
+            <div class="step-num">1</div>
+            <div>
+              <strong>Quét QR Ngẫu Nhiên</strong>
+              <p style="font-size:0.85rem; color:var(--text-muted);">Mã thẻ được mã hóa ngẫu nhiên (`STU-xxxxxx`), không lộ thông tin cá nhân trên QR.</p>
+            </div>
+          </div>
+          <div class="step-item">
+            <div class="step-num">2</div>
+            <div>
+              <strong>Nhập Mã 2FA Bằng Chuột (2 Ký Tự)</strong>
+              <p style="font-size:0.85rem; color:var(--text-muted);">Sử dụng bàn phím ảo trên màn hình để chọn 2 ký tự `[a-z0-9]`. Xác thực hoàn toàn trên máy chủ.</p>
+            </div>
+          </div>
+          <div class="step-item">
+            <div class="step-num">3</div>
+            <div>
+              <strong>Chọn Sách Trong Kho Thời Gian Thực</strong>
+              <p style="font-size:0.85rem; color:var(--text-muted);">Xem số lượng sách khả dụng trực tiếp và gửi yêu cầu mượn (`PENDING_CONFIRMATION`).</p>
+            </div>
+          </div>
+          <div class="step-item">
+            <div class="step-num">4</div>
+            <div>
+              <strong>Nhận Sách & Thủ Thư Duyệt "HOÀN THÀNH"</strong>
+              <p style="font-size:0.85rem; color:var(--text-muted);">Thủ thư kiểm tra sách thực tế, bấm HOÀN THÀNH để trừ kho và ghi nhận giao dịch.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STAGE 2: STUDENT PROFILE & BOOK CATALOG -->
+    <section id="kiosk-stage-catalog" class="hidden">
+      <div class="student-banner">
+        <div class="student-meta">
+          <h2 id="kiosk-student-name">Học sinh</h2>
+          <p id="kiosk-student-info">Lớp • Mã thẻ</p>
+        </div>
+        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+          <span class="badge badge-info" id="kiosk-idle-timer">Tự đăng xuất sau: 90s</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-catalog">↻ Làm mới kho</button>
+          <button type="button" class="btn btn-danger btn-sm" id="btn-kiosk-logout">Đăng xuất</button>
+        </div>
+      </div>
+
+      <div class="catalog-toolbar">
+        <input
+          type="search"
+          id="catalog-search"
+          class="input"
+          style="max-width:420px;"
+          placeholder="Tìm theo tên sách, thể loại hoặc mã AST-..."
+        />
+      </div>
+
+      <div id="catalog-grid" class="catalog-grid"></div>
+    </section>
+
+    <!-- STAGE 3: PENDING CONFIRMATION WAIT SCREEN -->
+    <section id="kiosk-stage-pending" class="hidden">
+      <div class="card pending-box">
+        <div class="pulse-ring" id="pending-icon-ring">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="12" cy="12" r="10"/>
+            <polyline points="12 6 12 12 16 14"/>
+          </svg>
+        </div>
+        <h2 id="pending-title" style="margin-bottom:8px;">Đang chờ Thủ thư xác nhận</h2>
+        <p id="pending-desc" style="color:var(--text-muted); margin-bottom:16px;">
+          Yêu cầu đã được đẩy sang bàn Thủ thư. Vui lòng mang sách đến quầy để Thủ thư đối chiếu và bấm <strong>HOÀN THÀNH</strong>.
+        </p>
+        <div style="background:var(--bg-input); border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:20px; text-align:left;">
+          <div><strong>Sách đăng ký:</strong> <span id="pending-book-name"></span></div>
+          <div><strong>Mã giao dịch:</strong> <span id="pending-tx-id" style="font-family:monospace; color:var(--accent);"></span></div>
+          <div><strong>Trạng thái:</strong> <span id="pending-status-badge" class="badge badge-warn">PENDING_CONFIRMATION</span></div>
+        </div>
+        <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-ghost" id="btn-back-to-catalog">← Quay lại danh mục sách</button>
+          <button type="button" class="btn btn-primary" id="btn-finish-kiosk-session">Hoàn tất & Quét thẻ tiếp</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =======================================================================
+       VIEW 2: LIBRARIAN / ADMIN DESK VIEW
+       ======================================================================= -->
+  <main id="view-admin" class="container hidden">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; margin-bottom:20px;">
+      <div>
+        <h2 style="font-size:1.35rem;">Bàn Điều Hành Thủ Thư / Kế Toán</h2>
+        <p style="font-size:0.86rem; color:var(--text-muted);">
+          Theo dõi hàng đợi thời gian thực • Chính sách lưu log: BORROWING vô thời hạn / RETURNED tự động xóa sau 30 ngày
+        </p>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-ghost" id="btn-admin-refresh-all">↻ Đồng bộ ngay</button>
+        <button type="button" class="btn btn-primary" id="btn-export-csv">⬇ Xuất CSV (USB Offline)</button>
+        <button type="button" class="btn btn-danger" id="btn-admin-logout">Khóa & Về Kiosk</button>
+      </div>
+    </div>
+
+    <div class="admin-tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="queue">
+        Hàng đợi duyệt <span class="badge badge-warn" id="queue-count-badge">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="borrowers">
+        Đang mượn & Trả sách
+      </button>
+      <button type="button" class="tab-btn" data-tab="inventory">
+        Quản lý Kho sách
+      </button>
+      <button type="button" class="tab-btn" data-tab="qr-generator">
+        Cấp thẻ Học sinh & QR Tài sản
+      </button>
+    </div>
+
+    <!-- TAB 1: REAL-TIME APPROVAL QUEUE -->
+    <section id="admin-tab-queue" class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+        <h3>Yêu cầu mượn chờ xác nhận (`PENDING_CONFIRMATION`)</h3>
+        <span style="font-size:0.82rem; color:var(--text-muted);">Tự động làm mới mỗi 4 giây kèm chuông báo</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Thời gian</th>
+              <th>Mã GD</th>
+              <th>Học sinh</th>
+              <th>Lớp</th>
+              <th>Tên sách</th>
+              <th>Tồn kho</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="admin-queue-tbody">
+            <tr><td colspan="7" style="text-align:center; color:var(--text-muted);">Chưa có yêu cầu chờ duyệt.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 2: ACTIVE BORROWERS LOOKUP -->
+    <section id="admin-tab-borrowers" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
+        <h3>Tra cứu Học sinh Đang Mượn (`BORROWING`)</h3>
+        <form id="borrowers-search-form" style="display:flex; gap:8px; width:100%; max-width:440px;">
+          <input type="search" id="borrowers-search-input" class="input" placeholder="Tìm theo Tên học sinh, Lớp hoặc Tên sách..." />
+          <button type="submit" class="btn btn-primary">Tìm</button>
+        </form>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Mã GD</th>
+              <th>Học sinh</th>
+              <th>Lớp</th>
+              <th>Tên sách</th>
+              <th>Thời điểm mượn</th>
+              <th>Trạng thái</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="admin-borrowers-tbody">
+            <tr><td colspan="7" style="text-align:center; color:var(--text-muted);">Nhấn Tìm hoặc chuyển tab để tải dữ liệu.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: BOOK INVENTORY MANAGEMENT -->
+    <section id="admin-tab-inventory" class="card hidden">
+      <h3 id="inv-form-title" style="margin-bottom:14px;">Thêm / Cập nhật Sách Trong Kho</h3>
+      <form id="inventory-form" style="margin-bottom:22px; background:var(--bg-input); padding:16px; border-radius:12px; border:1px solid var(--border);">
+        <input type="hidden" id="inv-asset-token" />
+        <div class="form-grid">
+          <div>
+            <label class="field-label" for="inv-item-name">Tên Sách (`itemName`)</label>
+            <input type="text" id="inv-item-name" class="input" required placeholder="VD: Khoa học Tự nhiên 9" />
+          </div>
+          <div>
+            <label class="field-label" for="inv-category">Thể loại / Tác giả</label>
+            <input type="text" id="inv-category" class="input" placeholder="VD: Sách KHKT / Tham khảo" />
+          </div>
+          <div>
+            <label class="field-label" for="inv-total-qty">Tổng sở hữu (`totalQty`)</label>
+            <input type="number" id="inv-total-qty" class="input" min="0" required value="5" />
+          </div>
+          <div>
+            <label class="field-label" for="inv-avail-qty">Khả dụng (`availableQty`)</label>
+            <input type="number" id="inv-avail-qty" class="input" min="0" required value="5" />
+          </div>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button type="submit" class="btn btn-primary" id="inv-submit-btn">+ Thêm Sách Mới</button>
+          <button type="button" class="btn btn-ghost hidden" id="inv-cancel-edit">Hủy chỉnh sửa</button>
+        </div>
+      </form>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Mã Tài sản</th>
+              <th>Tên sách</th>
+              <th>Thể loại</th>
+              <th>Tổng SL</th>
+              <th>Khả dụng</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="admin-inventory-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 4: STUDENT & ASSET QR REGISTRATION GENERATOR -->
+    <section id="admin-tab-qr-generator" class="card hidden">
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:24px; align-items:start;">
+        <div>
+          <h3 style="margin-bottom:12px;">Cấp Thẻ QR Học Sinh & Mã 2FA Ngẫu Nhiên</h3>
+          <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:16px;">
+            Hệ thống tự sinh Token ngẫu nhiên (`STU-xxxxxx`) và mã 2FA 2 ký tự `[a-z0-9]` trên máy chủ Google Apps Script.
+          </p>
+          <form id="register-student-form" style="display:flex; flex-direction:column; gap:12px;">
+            <div>
+              <label class="field-label" for="reg-full-name">Họ và Tên Học Sinh</label>
+              <input type="text" id="reg-full-name" class="input" required placeholder="VD: Nguyễn Minh An" />
+            </div>
+            <div>
+              <label class="field-label" for="reg-class-name">Lớp</label>
+              <input type="text" id="reg-class-name" class="input" required placeholder="VD: 9A2" />
+            </div>
+            <button type="submit" class="btn btn-primary">Sinh Thẻ QR & Mã 2FA</button>
+          </form>
+        </div>
+
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3>Bản xem trước Thẻ In</h3>
+            <button type="button" class="btn btn-success btn-sm hidden" id="btn-print-qr-card">🖨 In Thẻ QR</button>
+          </div>
+          <div id="printable-card-area" class="qr-card-preview hidden">
+            <h3 id="card-header-title">THẺ THƯ VIỆN KIOSK 2FA</h3>
+            <div id="card-subtitle" style="font-size:0.8rem; color:#475569;">Học sinh • Quét QR & Nhập 2FA</div>
+            <div class="qr-graphic-box" id="qr-canvas-container"></div>
+            <div style="font-weight:800; font-size:1.1rem;" id="card-primary-text"></div>
+            <div style="font-size:0.9rem; color:#334155;" id="card-secondary-text"></div>
+            <div style="font-family:monospace; font-size:0.85rem; color:#64748b; margin-top:4px;" id="card-token-text"></div>
+            <div id="card-2fa-wrap">
+              <div style="font-size:0.75rem; color:#475569; margin-top:8px;">MÃ XÁC THỰC 2FA (GIỮ BÍ MẬT)</div>
+              <div class="qr-2fa-highlight" id="card-2fa-code"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- DISCREET ADMIN EXIT BUTTON (Bottom-Right, opacity: 0.15) -->
+  <button
+    type="button"
+    id="btn-admin-exit"
+    title="Đăng nhập Thủ thư / Quản trị"
+    aria-label="Đăng nhập Thủ thư"
+  >
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+      <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+    </svg>
+  </button>
+
+  <!-- =======================================================================
+       MODAL 1: 2-CHARACTER ALPHANUMERIC VIRTUAL KEYPAD 2FA
+       ======================================================================= -->
+  <div id="modal-2fa" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-2fa-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="modal-2fa-title">Xác thực 2FA Học Sinh</h3>
+          <p style="font-size:0.84rem; color:var(--text-muted);">
+            Mã thẻ: <strong id="modal-2fa-token" style="color:var(--accent); font-family:monospace;"></strong> • Dùng chuột chọn 2 ký tự `[a-z0-9]`
+          </p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-2fa">✕ Đóng</button>
+      </div>
+
+      <div class="pin-slots" aria-label="Ô nhập 2 ký tự 2FA">
+        <div class="pin-slot" id="pin-slot-0">_</div>
+        <div class="pin-slot" id="pin-slot-1">_</div>
+      </div>
+      <p id="modal-2fa-error" style="text-align:center; color:#fca5a5; font-size:0.86rem; min-height:22px; margin-bottom:10px;"></p>
+
+      <div class="keypad-layout">
+        <!-- Lowercase a-z virtual keys -->
+        <div>
+          <div style="font-size:0.76rem; color:var(--text-muted); margin-bottom:6px;">Chữ cái thường (`a-z`)</div>
+          <div class="alpha-grid" id="virtual-alpha-grid"></div>
+        </div>
+        <!-- 3x4 Numeric + Backspace + Confirm Grid -->
+        <div>
+          <div style="font-size:0.76rem; color:var(--text-muted); margin-bottom:6px;">Bàn phím số 3x4 (`0-9`, `⌫`, `✓`)</div>
+          <div class="numpad-3x4" id="virtual-numpad-3x4"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       MODAL 2: LIBRARIAN ADMIN PASSWORD (PHYSICAL KEYBOARD)
+       ======================================================================= -->
+  <div id="modal-admin-auth" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-admin-title">
+    <div class="modal-card" style="max-width:420px;">
+      <div class="modal-header">
+        <h3 id="modal-admin-title">Xác thực Quyền Thủ Thư</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-admin-auth">✕</button>
+      </div>
+      <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:14px;">
+        Vui lòng dùng <strong>bàn phím vật lý</strong> nhập mật khẩu quản trị. Mật khẩu được xác thực trực tiếp trên máy chủ Google Apps Script.
+      </p>
+      <form id="admin-auth-form" style="display:flex; flex-direction:column; gap:12px;">
+        <input
+          type="password"
+          id="admin-password-input"
+          class="input"
+          placeholder="Nhập mật khẩu Thủ thư..."
+          autocomplete="off"
+          required
+        />
+        <p id="admin-auth-error" style="color:#fca5a5; font-size:0.84rem; min-height:20px;"></p>
+        <div style="display:flex; justify-content:flex-end; gap:10px;">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-admin-auth">Hủy</button>
+          <button type="submit" class="btn btn-primary" id="btn-submit-admin-auth">Đăng nhập</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       MODAL 3: GAS WEB APP URL CONFIGURATION
+       ======================================================================= -->
+  <div id="modal-api-config" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" style="max-width:520px;">
+      <div class="modal-header">
+        <h3>Cấu hình Endpoint Google Apps Script</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-api-config">✕</button>
+      </div>
+      <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:12px;">
+        Dán URL Web App (`https://script.google.com/macros/s/.../exec`) sau khi triển khai `Code.gs`. Chỉ lưu URL kết nối, tuyệt đối không lưu thông tin xác thực trên trình duyệt.
+      </p>
+      <form id="api-config-form" style="display:flex; flex-direction:column; gap:12px;">
+        <input
+          type="url"
+          id="api-url-input"
+          class="input"
+          placeholder="https://script.google.com/macros/s/.../exec"
+          required
+        />
+        <div style="display:flex; justify-content:flex-end; gap:10px;">
+          <button type="button" class="btn btn-ghost" id="btn-cancel-api-config">Đóng</button>
+          <button type="submit" class="btn btn-primary">Lưu Endpoint</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =====================================================================
+       * ZERO-TRUST CONFIGURATION & EPHEMERAL MEMORY STATE
+       * Zero credentials, 2FA codes, passwords, or student DB in storage.
+       * =================================================================== */
+      const DEFAULT_GAS_API_URL = 'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec';
+      const STORAGE_ENDPOINT_KEY = 'khkt_kiosk_gas_endpoint'; // Public URL only
+
+      const state = {
+        mode: 'kiosk',               // 'kiosk' | 'admin'
+        kioskStage: 'scan',          // 'scan' | 'catalog' | 'pending'
+        studentSessionToken: null,   // Ephemeral server-issued session token (RAM only)
+        studentProfile: null,        // Current logged-in student only
+        adminSessionToken: null,     // Ephemeral server-issued admin token (RAM only)
+        books: [],
+        activeTxId: null,
+        activeTxItemName: '',
+        pending2FAToken: null,
+        pinBuffer: [],
+        knownPendingTxIds: new Set(),
+        adminPollTimer: null,
+        kioskPendingTimer: null,
+        idleTimer: null,
+        idleSecondsLeft: 90,
+        qrInstance: null,
+        audioCtx: null
+      };
+
+      /* =====================================================================
+       * DOM CACHE
+       * =================================================================== */
+      const el = {
+        viewKiosk: document.getElementById('view-kiosk'),
+        viewAdmin: document.getElementById('view-admin'),
+        subtitleMode: document.getElementById('subtitle-mode'),
+        apiStatusDot: document.getElementById('api-status-dot'),
+        apiStatusText: document.getElementById('api-status-text'),
+        liveClock: document.getElementById('live-clock'),
+        toastContainer: document.getElementById('toast-container'),
+
+        stageScan: document.getElementById('kiosk-stage-scan'),
+        stageCatalog: document.getElementById('kiosk-stage-catalog'),
+        stagePending: document.getElementById('kiosk-stage-pending'),
+        cameraSelect: document.getElementById('camera-select'),
+        scannerPausedOverlay: document.getElementById('scanner-paused-overlay'),
+        manualQrForm: document.getElementById('manual-qr-form'),
+        manualStudentToken: document.getElementById('manual-student-token'),
+
+        kioskStudentName: document.getElementById('kiosk-student-name'),
+        kioskStudentInfo: document.getElementById('kiosk-student-info'),
+        kioskIdleTimer: document.getElementById('kiosk-idle-timer'),
+        catalogSearch: document.getElementById('catalog-search'),
+        catalogGrid: document.getElementById('catalog-grid'),
+        btnRefreshCatalog: document.getElementById('btn-refresh-catalog'),
+        btnKioskLogout: document.getElementById('btn-kiosk-logout'),
+
+        pendingTitle: document.getElementById('pending-title'),
+        pendingDesc: document.getElementById('pending-desc'),
+        pendingBookName: document.getElementById('pending-book-name'),
+        pendingTxId: document.getElementById('pending-tx-id'),
+        pendingStatusBadge: document.getElementById('pending-status-badge'),
+        btnBackToCatalog: document.getElementById('btn-back-to-catalog'),
+        btnFinishKioskSession: document.getElementById('btn-finish-kiosk-session'),
+
+        modal2FA: document.getElementById('modal-2fa'),
+        modal2FAToken: document.getElementById('modal-2fa-token'),
+        modal2FAError: document.getElementById('modal-2fa-error'),
+        pinSlot0: document.getElementById('pin-slot-0'),
+        pinSlot1: document.getElementById('pin-slot-1'),
+        virtualAlphaGrid: document.getElementById('virtual-alpha-grid'),
+        virtualNumpad3x4: document.getElementById('virtual-numpad-3x4'),
+        btnClose2FA: document.getElementById('btn-close-2fa'),
+
+        btnAdminExit: document.getElementById('btn-admin-exit'),
+        modalAdminAuth: document.getElementById('modal-admin-auth'),
+        adminAuthForm: document.getElementById('admin-auth-form'),
+        adminPasswordInput: document.getElementById('admin-password-input'),
+        adminAuthError: document.getElementById('admin-auth-error'),
+        btnCloseAdminAuth: document.getElementById('btn-close-admin-auth'),
+        btnCancelAdminAuth: document.getElementById('btn-cancel-admin-auth'),
+        btnSubmitAdminAuth: document.getElementById('btn-submit-admin-auth'),
+
+        modalApiConfig: document.getElementById('modal-api-config'),
+        btnOpenApiConfig: document.getElementById('btn-open-api-config'),
+        btnCloseApiConfig: document.getElementById('btn-close-api-config'),
+        btnCancelApiConfig: document.getElementById('btn-cancel-api-config'),
+        apiConfigForm: document.getElementById('api-config-form'),
+        apiUrlInput: document.getElementById('api-url-input'),
+
+        queueCountBadge: document.getElementById('queue-count-badge'),
+        adminQueueTbody: document.getElementById('admin-queue-tbody'),
+        adminBorrowersTbody: document.getElementById('admin-borrowers-tbody'),
+        borrowersSearchForm: document.getElementById('borrowers-search-form'),
+        borrowersSearchInput: document.getElementById('borrowers-search-input'),
+        adminInventoryTbody: document.getElementById('admin-inventory-tbody'),
+        inventoryForm: document.getElementById('inventory-form'),
+        invFormTitle: document.getElementById('inv-form-title'),
+        invAssetToken: document.getElementById('inv-asset-token'),
+        invItemName: document.getElementById('inv-item-name'),
+        invCategory: document.getElementById('inv-category'),
+        invTotalQty: document.getElementById('inv-total-qty'),
+        invAvailQty: document.getElementById('inv-avail-qty'),
+        invSubmitBtn: document.getElementById('inv-submit-btn'),
+        invCancelEdit: document.getElementById('inv-cancel-edit'),
+
+        registerStudentForm: document.getElementById('register-student-form'),
+        regFullName: document.getElementById('reg-full-name'),
+        regClassName: document.getElementById('reg-class-name'),
+        btnPrintQrCard: document.getElementById('btn-print-qr-card'),
+        printableCardArea: document.getElementById('printable-card-area'),
+        cardHeaderTitle: document.getElementById('card-header-title'),
+        cardSubtitle: document.getElementById('card-subtitle'),
+        qrCanvasContainer: document.getElementById('qr-canvas-container'),
+        cardPrimaryText: document.getElementById('card-primary-text'),
+        cardSecondaryText: document.getElementById('card-secondary-text'),
+        cardTokenText: document.getElementById('card-token-text'),
+        card2faWrap: document.getElementById('card-2fa-wrap'),
+        card2faCode: document.getElementById('card-2fa-code'),
+
+        btnAdminRefreshAll: document.getElementById('btn-admin-refresh-all'),
+        btnExportCsv: document.getElementById('btn-export-csv'),
+        btnAdminLogout: document.getElementById('btn-admin-logout')
+      };
+
+      /* =====================================================================
+       * API CLIENT (Zero-Trust fetch to Google Apps Script)
+       * =================================================================== */
+      function getApiUrl() {
+        const saved = localStorage.getItem(STORAGE_ENDPOINT_KEY);
+        return saved || DEFAULT_GAS_API_URL;
+      }
+
+      function updateApiBadge() {
+        const url = getApiUrl();
+        const isPlaceholder = !url || url.includes('YOUR_DEPLOYMENT_ID');
+        el.apiStatusDot.className = isPlaceholder ? 'dot warn' : 'dot';
+        el.apiStatusText.textContent = isPlaceholder
+          ? 'Chưa cấu hình URL Apps Script'
+          : 'Cloud API đã kết nối';
+      }
+
+      async function callApi(action, body = {}) {
+        const url = getApiUrl();
+        if (!url || url.includes('YOUR_DEPLOYMENT_ID')) {
+          throw new Error('Vui lòng bấm nút "⚙ API URL" ở góc trên để nhập URL Web App Google Apps Script.');
+        }
+
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action, ...body })
+        });
+
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}: Không thể kết nối Google Apps Script.`);
+        }
+
+        const data = await res.json();
+        if (!data || data.success === false) {
+          if (data && data.error === 'UNAUTHORIZED' && state.mode === 'admin') {
+            handleAdminLogout(true);
+          }
+          throw new Error((data && data.message) || 'Yêu cầu thất bại.');
+        }
+        return data;
+      }
+
+      /* =====================================================================
+       * AUDIO CHIME & FLOATING TOAST SYSTEM
+       * =================================================================== */
+      function unlockAudio() {
+        if (!state.audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) {
+            state.audioCtx = new AudioContextClass();
+          }
+        }
+        if (state.audioCtx && state.audioCtx.state === 'suspended') {
+          state.audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function playChime() {
+        try {
+          unlockAudio();
+          if (!state.audioCtx) return;
+          const now = state.audioCtx.currentTime;
+          const freqs = [659.25, 880, 1046.5]; // E5 - A5 - C6
+          freqs.forEach((f, idx) => {
+            const osc = state.audioCtx.createOscillator();
+            const gain = state.audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, now + idx * 0.1);
+            gain.gain.setValueAtTime(0.001, now + idx * 0.1);
+            gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.1 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.1 + 0.28);
+            osc.connect(gain);
+            gain.connect(state.audioCtx.destination);
+            osc.start(now + idx * 0.1);
+            osc.stop(now + idx * 0.1 + 0.3);
+          });
+        } catch (_) {
+          // Ignore audio block before interaction
+        }
+      }
+
+      function showToast(title, message, variant = 'info', durationMs = 5000) {
+        const toast = document.createElement('div');
+        toast.className = `toast toast-${variant}`;
+
+        const titleEl = document.createElement('div');
+        titleEl.style.fontWeight = '700';
+        titleEl.style.marginBottom = '4px';
+        titleEl.textContent = title;
+
+        const msgEl = document.createElement('div');
+        msgEl.style.fontSize = '0.86rem';
+        msgEl.style.color = '#cbd5e1';
+        msgEl.textContent = message;
+
+        toast.appendChild(titleEl);
+        toast.appendChild(msgEl);
+        el.toastContainer.appendChild(toast);
+
+        setTimeout(() => {
+          toast.remove();
+        }, durationMs);
+      }
+
+      /* =====================================================================
+       * QR SCANNER LIFECYCLE CONTROLLER (CPU & CAMERA OPTIMIZED)
+       * =================================================================== */
+      const scanner = {
+        instance: null,
+        currentCameraId: null,
+        starting: false,
+
+        async initCameras() {
+          if (typeof Html5Qrcode === 'undefined') {
+            el.cameraSelect.innerHTML = '<option value="">Không tải được html5-qrcode</option>';
+            return;
+          }
+          try {
+            const devices = await Html5Qrcode.getCameras();
+            el.cameraSelect.innerHTML = '';
+            if (!devices || devices.length === 0) {
+              const opt = document.createElement('option');
+              opt.value = '';
+              opt.textContent = 'Không tìm thấy camera (dùng đầu đọc USB/nhập tay)';
+              el.cameraSelect.appendChild(opt);
+              return;
+            }
+            devices.forEach((cam, idx) => {
+              const opt = document.createElement('option');
+              opt.value = cam.id;
+              opt.textContent = cam.label || `Camera #${idx + 1}`;
+              el.cameraSelect.appendChild(opt);
+            });
+            this.currentCameraId = devices[0].id;
+            el.cameraSelect.value = this.currentCameraId;
+            await this.start(this.currentCameraId);
+          } catch (err) {
+            el.cameraSelect.innerHTML = '<option value="">Cần cấp quyền Camera để quét QR</option>';
+          }
+        },
+
+        async start(cameraId) {
+          if (!cameraId || this.starting || state.mode !== 'kiosk' || state.kioskStage !== 'scan') return;
+          this.starting = true;
+          try {
+            await this.stop();
+            this.instance = new Html5Qrcode('qr-reader');
+            await this.instance.start(
+              cameraId,
+              { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.333 },
+              (decodedText) => onQrCodeScanned(decodedText),
+              () => {}
+            );
+            el.scannerPausedOverlay.classList.add('hidden');
+          } catch (err) {
+            showToast('Lỗi Camera', 'Không thể mở camera đã chọn. Hãy kiểm tra quyền truy cập.', 'danger');
+          } finally {
+            this.starting = false;
+          }
+        },
+
+        pauseIfActive() {
+          if (!this.instance) return;
+          try {
+            if (this.instance.getState() === Html5QrcodeScannerState.SCANNING) {
+              this.instance.pause(true);
+              el.scannerPausedOverlay.classList.remove('hidden');
+            }
+          } catch (_) {}
+        },
+
+        resumeIfAllowed() {
+          const noModalOpen =
+            el.modal2FA.classList.contains('hidden') &&
+            el.modalAdminAuth.classList.contains('hidden') &&
+            el.modalApiConfig.classList.contains('hidden');
+
+          if (!noModalOpen || state.mode !== 'kiosk' || state.kioskStage !== 'scan' || document.hidden) {
+            return;
+          }
+          if (!this.instance) {
+            if (this.currentCameraId) this.start(this.currentCameraId);
+            return;
+          }
+          try {
+            if (this.instance.getState() === Html5QrcodeScannerState.PAUSED) {
+              this.instance.resume();
+              el.scannerPausedOverlay.classList.add('hidden');
+            }
+          } catch (_) {}
+        },
+
+        async stop() {
+          if (!this.instance) return;
+          try {
+            const st = this.instance.getState();
+            if (st === Html5QrcodeScannerState.SCANNING || st === Html5QrcodeScannerState.PAUSED) {
+              await this.instance.stop();
+            }
+            this.instance.clear();
+          } catch (_) {
+          } finally {
+            this.instance = null;
+          }
+        }
+      };
+
+      /* =====================================================================
+       * STUDENT 2FA MODAL & MOUSE-DRIVEN VIRTUAL KEYPAD
+       * =================================================================== */
+      function buildVirtualKeypads() {
+        const letters = 'abcdefghijklmnopqrstuvwxyz'.split('');
+        const fragAlpha = document.createDocumentFragment();
+        letters.forEach((ch) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'key-btn';
+          btn.textContent = ch;
+          btn.addEventListener('click', () => appendPinChar(ch));
+          fragAlpha.appendChild(btn);
+        });
+        el.virtualAlphaGrid.appendChild(fragAlpha);
+
+        const numpadLayout = [
+          '1', '2', '3',
+          '4', '5', '6',
+          '7', '8', '9',
+          '⌫', '0', '✓'
+        ];
+        const fragNum = document.createDocumentFragment();
+        numpadLayout.forEach((label) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'key-btn';
+          btn.textContent = label;
+          if (label === '⌫') {
+            btn.classList.add('key-back');
+            btn.title = 'Xóa ký tự';
+            btn.addEventListener('click', popPinChar);
+          } else if (label === '✓') {
+            btn.classList.add('key-ok');
+            btn.title = 'Xác nhận mã 2FA';
+            btn.addEventListener('click', submitStudent2FA);
+          } else {
+            btn.addEventListener('click', () => appendPinChar(label));
+          }
+          fragNum.appendChild(btn);
+        });
+        el.virtualNumpad3x4.appendChild(fragNum);
+      }
+
+      function renderPinSlots(revealLast = false) {
+        const slots = [el.pinSlot0, el.pinSlot1];
+        slots.forEach((slot, idx) => {
+          const val = state.pinBuffer[idx];
+          if (val) {
+            slot.classList.add('filled');
+            slot.textContent = revealLast && idx === state.pinBuffer.length - 1 ? val : '•';
+          } else {
+            slot.classList.remove('filled');
+            slot.textContent = '_';
+          }
+        });
+      }
+
+      function appendPinChar(ch) {
+        unlockAudio();
+        if (state.pinBuffer.length >= 2) return;
+        state.pinBuffer.push(ch.toLowerCase());
+        el.modal2FAError.textContent = '';
+        renderPinSlots(true);
+        setTimeout(() => renderPinSlots(false), 240);
+      }
+
+      function popPinChar() {
+        state.pinBuffer.pop();
+        el.modal2FAError.textContent = '';
+        renderPinSlots(false);
+      }
+
+      function open2FAModal(studentToken) {
+        scanner.pauseIfActive();
+        state.pending2FAToken = studentToken;
+        state.pinBuffer = [];
+        el.modal2FAToken.textContent = studentToken;
+        el.modal2FAError.textContent = '';
+        renderPinSlots(false);
+        el.modal2FA.classList.remove('hidden');
+      }
+
+      function close2FAModal() {
+        el.modal2FA.classList.add('hidden');
+        state.pending2FAToken = null;
+        state.pinBuffer = [];
+        renderPinSlots(false);
+        scanner.resumeIfAllowed();
+      }
+
+      function onQrCodeScanned(rawText) {
+        if (!el.modal2FA.classList.contains('hidden') || state.kioskStage !== 'scan') return;
+        const token = String(rawText || '').trim();
+        if (!token.startsWith('STU-')) {
+          showToast('Mã QR không hợp lệ', 'Vui lòng quét thẻ học sinh (bắt đầu bằng STU-).', 'warn', 2800);
+          return;
+        }
+        open2FAModal(token);
+      }
+
+      async function submitStudent2FA() {
+        if (state.pinBuffer.length !== 2) {
+          el.modal2FAError.textContent = 'Vui lòng chọn đủ 2 ký tự 2FA.';
+          return;
+        }
+        const pin = state.pinBuffer.join('');
+        const token = state.pending2FAToken;
+        el.modal2FAError.textContent = 'Đang xác thực trên máy chủ...';
+
+        try {
+          const data = await callApi('verifyStudent2FA', { studentToken: token, pin });
+          state.studentSessionToken = data.studentSessionToken;
+          state.studentProfile = data.student;
+          el.modal2FA.classList.add('hidden');
+          state.pinBuffer = [];
+          await enterCatalogStage();
+        } catch (err) {
+          state.pinBuffer = [];
+          renderPinSlots(false);
+          el.modal2FAError.textContent = err.message;
+        }
+      }
+
+      /* =====================================================================
+       * STUDENT CATALOG & BORROW REQUEST WORKFLOW
+       * =================================================================== */
+      function setKioskStage(stage) {
+        state.kioskStage = stage;
+        el.stageScan.classList.toggle('hidden', stage !== 'scan');
+        el.stageCatalog.classList.toggle('hidden', stage !== 'catalog');
+        el.stagePending.classList.toggle('hidden', stage !== 'pending');
+
+        if (stage === 'scan') {
+          stopKioskPendingPoll();
+          stopIdleTimer();
+          scanner.resumeIfAllowed();
+        } else {
+          scanner.pauseIfActive();
+        }
+      }
+
+      async function enterCatalogStage() {
+        el.kioskStudentName.textContent = state.studentProfile.fullName;
+        el.kioskStudentInfo.textContent = `Lớp ${state.studentProfile.className} • Mã thẻ: ${state.studentProfile.studentToken}`;
+        el.catalogSearch.value = '';
+        setKioskStage('catalog');
+        startIdleTimer();
+        await loadAvailableBooks();
+      }
+
+      async function loadAvailableBooks() {
+        try {
+          const res = await callApi('getAvailableBooks');
+          state.books = res.books || [];
+          renderCatalogGrid();
+        } catch (err) {
+          showToast('Lỗi tải danh mục', err.message, 'danger');
+        }
+      }
+
+      function renderCatalogGrid() {
+        const q = el.catalogSearch.value.trim().toLowerCase();
+        const filtered = state.books.filter((b) =>
+          !q ||
+          b.itemName.toLowerCase().includes(q) ||
+          b.category.toLowerCase().includes(q) ||
+          b.assetToken.toLowerCase().includes(q)
+        );
+
+        el.catalogGrid.innerHTML = '';
+        if (filtered.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'card';
+          empty.style.gridColumn = '1 / -1';
+          empty.style.textAlign = 'center';
+          empty.style.color = 'var(--text-muted)';
+          empty.textContent = 'Không tìm thấy sách phù hợp trong kho.';
+          el.catalogGrid.appendChild(empty);
+          return;
+        }
+
+        const frag = document.createDocumentFragment();
+        filtered.forEach((book) => {
+          const card = document.createElement('article');
+          card.className = 'book-card';
+
+          const top = document.createElement('div');
+          const cat = document.createElement('span');
+          cat.className = 'book-category';
+          cat.textContent = book.category || 'Thư viện';
+
+          const title = document.createElement('h3');
+          title.className = 'book-title';
+          title.textContent = book.itemName;
+
+          const tok = document.createElement('div');
+          tok.className = 'book-token';
+          tok.textContent = `Mã TS: ${book.assetToken}`;
+
+          top.appendChild(cat);
+          top.appendChild(title);
+          top.appendChild(tok);
+
+          const bottom = document.createElement('div');
+          const stockRow = document.createElement('div');
+          stockRow.className = 'stock-row';
+
+          const stockLabel = document.createElement('span');
+          stockLabel.style.color = 'var(--text-muted)';
+          stockLabel.textContent = 'Khả dụng:';
+
+          const stockBadge = document.createElement('span');
+          stockBadge.className = book.availableQty > 0 ? 'badge badge-ok' : 'badge badge-err';
+          stockBadge.textContent = `${book.availableQty} / ${book.totalQty} cuốn`;
+
+          stockRow.appendChild(stockLabel);
+          stockRow.appendChild(stockBadge);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn btn-primary';
+          btn.style.width = '100%';
+          btn.style.marginTop = '12px';
+          btn.disabled = book.availableQty <= 0;
+          btn.textContent = book.availableQty > 0 ? 'Đăng ký mượn sách' : 'Đã hết sách';
+          btn.addEventListener('click', () => requestBookBorrow(book, btn));
+
+          bottom.appendChild(stockRow);
+          bottom.appendChild(btn);
+          card.appendChild(top);
+          card.appendChild(bottom);
+          frag.appendChild(card);
+        });
+
+        el.catalogGrid.appendChild(frag);
+      }
+
+      async function requestBookBorrow(book, btn) {
+        resetIdleTimer();
+        btn.disabled = true;
+        btn.textContent = 'Đang gửi yêu cầu...';
+        try {
+          const res = await callApi('requestBorrow', {
+            studentSessionToken: state.studentSessionToken,
+            assetToken: book.assetToken
+          });
+
+          state.activeTxId = res.txId;
+          state.activeTxItemName = book.itemName;
+          el.pendingBookName.textContent = book.itemName;
+          el.pendingTxId.textContent = res.txId;
+          el.pendingTitle.textContent = 'Đang chờ Thủ thư xác nhận';
+          el.pendingDesc.textContent = 'Yêu cầu đã được đẩy sang bàn Thủ thư. Vui lòng mang sách đến quầy để Thủ thư đối chiếu và bấm HOÀN THÀNH.';
+          el.pendingStatusBadge.className = 'badge badge-warn';
+          el.pendingStatusBadge.textContent = 'PENDING_CONFIRMATION';
+          setKioskStage('pending');
+          startKioskPendingPoll();
+        } catch (err) {
+          showToast('Không thể đăng ký mượn', err.message, 'danger');
+          await loadAvailableBooks();
+        }
+      }
+
+      function startKioskPendingPoll() {
+        stopKioskPendingPoll();
+        state.kioskPendingTimer = setInterval(async () => {
+          if (!state.activeTxId || !state.studentSessionToken || state.kioskStage !== 'pending') return;
+          try {
+            const res = await callApi('getTransactionStatus', {
+              studentSessionToken: state.studentSessionToken,
+              txId: state.activeTxId
+            });
+            if (res.status === 'BORROWING') {
+              stopKioskPendingPoll();
+              playChime();
+              el.pendingTitle.textContent = 'Mượn sách thành công!';
+              el.pendingDesc.textContent = 'Thủ thư đã bấm HOÀN THÀNH và trừ kho. Chúc bạn đọc sách vui vẻ!';
+              el.pendingStatusBadge.className = 'badge badge-ok';
+              el.pendingStatusBadge.textContent = 'BORROWING (ĐÃ DUYỆT)';
+              await loadAvailableBooks();
+            } else if (res.status === 'REJECTED') {
+              stopKioskPendingPoll();
+              el.pendingTitle.textContent = 'Yêu cầu đã bị hủy';
+              el.pendingDesc.textContent = 'Thủ thư đã từ chối hoặc hủy yêu cầu này. Vui lòng liên hệ quầy Thủ thư.';
+              el.pendingStatusBadge.className = 'badge badge-err';
+              el.pendingStatusBadge.textContent = 'REJECTED';
+            }
+          } catch (_) {}
+        }, 3000);
+      }
+
+      function stopKioskPendingPoll() {
+        if (state.kioskPendingTimer) {
+          clearInterval(state.kioskPendingTimer);
+          state.kioskPendingTimer = null;
+        }
+      }
+
+      function startIdleTimer() {
+        stopIdleTimer();
+        state.idleSecondsLeft = 90;
+        el.kioskIdleTimer.textContent = `Tự đăng xuất sau: ${state.idleSecondsLeft}s`;
+        state.idleTimer = setInterval(() => {
+          state.idleSecondsLeft--;
+          el.kioskIdleTimer.textContent = `Tự đăng xuất sau: ${state.idleSecondsLeft}s`;
+          if (state.idleSecondsLeft <= 0) {
+            logoutStudentKiosk();
+            showToast('Hết thời gian chờ', 'Phiên Kiosk đã tự động đăng xuất để bảo mật.', 'info');
+          }
+        }, 1000);
+      }
+
+      function resetIdleTimer() {
+        if (state.kioskStage === 'catalog') {
+          state.idleSecondsLeft = 90;
+          el.kioskIdleTimer.textContent = `Tự đăng xuất sau: ${state.idleSecondsLeft}s`;
+        }
+      }
+
+      function stopIdleTimer() {
+        if (state.idleTimer) {
+          clearInterval(state.idleTimer);
+          state.idleTimer = null;
+        }
+      }
+
+      function logoutStudentKiosk() {
+        stopKioskPendingPoll();
+        stopIdleTimer();
+        state.studentSessionToken = null;
+        state.studentProfile = null;
+        state.activeTxId = null;
+        el.manualStudentToken.value = '';
+        setKioskStage('scan');
+      }
+
+      /* =====================================================================
+       * LIBRARIAN ADMIN AUTH & DASHBOARD
+       * =================================================================== */
+      function openAdminAuthModal() {
+        scanner.pauseIfActive();
+        el.adminPasswordInput.value = '';
+        el.adminAuthError.textContent = '';
+        el.modalAdminAuth.classList.remove('hidden');
+        setTimeout(() => el.adminPasswordInput.focus(), 60);
+      }
+
+      function closeAdminAuthModal() {
+        el.adminPasswordInput.value = '';
+        el.modalAdminAuth.classList.add('hidden');
+        scanner.resumeIfAllowed();
+      }
+
+      async function handleAdminLogin(e) {
+        e.preventDefault();
+        unlockAudio();
+        const password = el.adminPasswordInput.value;
+        el.btnSubmitAdminAuth.disabled = true;
+        el.adminAuthError.textContent = 'Đang xác thực...';
+
+        try {
+          const res = await callApi('verifyAdminPassword', { password });
+          state.adminSessionToken = res.adminSessionToken;
+          el.adminPasswordInput.value = '';
+          el.modalAdminAuth.classList.add('hidden');
+          await enterAdminMode();
+        } catch (err) {
+          el.adminAuthError.textContent = err.message;
+        } finally {
+          el.btnSubmitAdminAuth.disabled = false;
+        }
+      }
+
+      async function enterAdminMode() {
+        state.mode = 'admin';
+        await scanner.stop();
+        stopKioskPendingPoll();
+        stopIdleTimer();
+        state.studentSessionToken = null;
+        state.studentProfile = null;
+
+        el.viewKiosk.classList.add('hidden');
+        el.viewAdmin.classList.remove('hidden');
+        el.btnAdminExit.classList.add('hidden');
+        el.subtitleMode.textContent = 'Chế độ Thủ thư / Kế toán • Duyệt giao dịch & Quản trị kho';
+
+        state.knownPendingTxIds.clear();
+        await refreshAdminData(true);
+        startAdminPolling();
+      }
+
+      function handleAdminLogout(expired = false) {
+        stopAdminPolling();
+        state.adminSessionToken = null;
+        state.mode = 'kiosk';
+        el.viewAdmin.classList.add('hidden');
+        el.viewKiosk.classList.remove('hidden');
+        el.btnAdminExit.classList.remove('hidden');
+        el.subtitleMode.textContent = 'Chế độ Kiosk Học sinh • Xác thực 2FA & Duyệt 2 Bước Zero-Trust';
+        setKioskStage('scan');
+        if (state.qrInstance) state.qrInstance = null;
+        if (scanner.currentCameraId) {
+          scanner.start(scanner.currentCameraId);
+        } else {
+          scanner.initCameras();
+        }
+        if (expired) {
+          showToast('Phiên hết hạn', 'Phiên Thủ thư đã hết hạn, vui lòng đăng nhập lại.', 'warn');
+        }
+      }
+
+      function startAdminPolling() {
+        stopAdminPolling();
+        state.adminPollTimer = setInterval(() => {
+          if (state.mode === 'admin' && state.adminSessionToken) {
+            fetchPendingQueue(false);
+          }
+        }, 4000);
+      }
+
+      function stopAdminPolling() {
+        if (state.adminPollTimer) {
+          clearInterval(state.adminPollTimer);
+          state.adminPollTimer = null;
+        }
+      }
+
+      async function refreshAdminData(initial = false) {
+        await Promise.all([
+          fetchPendingQueue(initial),
+          fetchAdminInventory(),
+          fetchActiveBorrowers()
+        ]);
+      }
+
+      async function fetchPendingQueue(initial = false) {
+        try {
+          const res = await callApi('getPendingRequests', { adminSessionToken: state.adminSessionToken });
+          const list = res.pending || [];
+          el.queueCountBadge.textContent = String(list.length);
+
+          // Real-time floating toast & chime for newly arrived requests
+          let hasNew = false;
+          list.forEach((item) => {
+            if (!state.knownPendingTxIds.has(item.txId)) {
+              state.knownPendingTxIds.add(item.txId);
+              if (!initial) {
+                hasNew = true;
+                showToast(
+                  'Yêu cầu mượn sách mới!',
+                  `${item.studentName} - ${item.studentClass} đăng ký mượn cuốn ${item.itemName}`,
+                  'warn',
+                  8000
+                );
+              }
+            }
+          });
+          if (hasNew) playChime();
+
+          renderPendingQueue(list);
+        } catch (err) {
+          if (initial) showToast('Lỗi tải hàng đợi', err.message, 'danger');
+        }
+      }
+
+      function renderPendingQueue(list) {
+        el.adminQueueTbody.innerHTML = '';
+        if (list.length === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 7;
+          td.style.textAlign = 'center';
+          td.style.color = 'var(--text-muted)';
+          td.textContent = 'Không có yêu cầu mượn nào đang chờ duyệt.';
+          tr.appendChild(td);
+          el.adminQueueTbody.appendChild(tr);
+          return;
+        }
+
+        const frag = document.createDocumentFragment();
+        list.forEach((item) => {
+          const tr = document.createElement('tr');
+          const cols = [
+            formatTime(item.requestTime),
+            item.txId,
+            item.studentName,
+            item.studentClass,
+            item.itemName,
+            `${item.currentAvailableQty} cuốn`
+          ];
+          cols.forEach((val, idx) => {
+            const td = document.createElement('td');
+            td.textContent = val;
+            if (idx === 1) td.style.fontFamily = 'monospace';
+            tr.appendChild(td);
+          });
+
+          const tdActions = document.createElement('td');
+          tdActions.style.display = 'flex';
+          tdActions.style.gap = '8px';
+
+          const btnApprove = document.createElement('button');
+          btnApprove.type = 'button';
+          btnApprove.className = 'btn btn-success btn-sm';
+          btnApprove.textContent = 'HOÀN THÀNH';
+          btnApprove.addEventListener('click', () => approveBorrowRequest(item, btnApprove));
+
+          const btnReject = document.createElement('button');
+          btnReject.type = 'button';
+          btnReject.className = 'btn btn-danger btn-sm';
+          btnReject.textContent = 'HỦY';
+          btnReject.addEventListener('click', () => rejectBorrowRequest(item, btnReject));
+
+          tdActions.appendChild(btnApprove);
+          tdActions.appendChild(btnReject);
+          tr.appendChild(tdActions);
+          frag.appendChild(tr);
+        });
+        el.adminQueueTbody.appendChild(frag);
+      }
+
+      async function approveBorrowRequest(item, btn) {
+        btn.disabled = true;
+        btn.textContent = 'Đang xử lý...';
+        try {
+          const res = await callApi('confirmBorrowByAdmin', {
+            adminSessionToken: state.adminSessionToken,
+            txId: item.txId
+          });
+          showToast(
+            'Đã xuất kho & Ghi nhận BORROWING',
+            `${item.studentName} đã mượn "${item.itemName}". Tồn kho còn: ${res.newAvailableQty}.`,
+            'success'
+          );
+          await refreshAdminData(true);
+        } catch (err) {
+          showToast('Lỗi duyệt giao dịch', err.message, 'danger');
+          btn.disabled = false;
+          btn.textContent = 'HOÀN THÀNH';
+        }
+      }
+
+      async function rejectBorrowRequest(item, btn) {
+        btn.disabled = true;
+        try {
+          await callApi('rejectBorrowByAdmin', {
+            adminSessionToken: state.adminSessionToken,
+            txId: item.txId
+          });
+          showToast('Đã hủy yêu cầu', `Đã hủy giao dịch ${item.txId}.`, 'info');
+          await fetchPendingQueue(true);
+        } catch (err) {
+          showToast('Lỗi hủy yêu cầu', err.message, 'danger');
+          btn.disabled = false;
+        }
+      }
+
+      /* =====================================================================
+       * ACTIVE BORROWERS & RETURN BOOK WORKFLOW
+       * =================================================================== */
+      async function fetchActiveBorrowers() {
+        const query = el.borrowersSearchInput.value.trim();
+        try {
+          const res = await callApi('searchBorrowers', {
+            adminSessionToken: state.adminSessionToken,
+            query
+          });
+          renderBorrowersTable(res.borrowers || []);
+        } catch (err) {
+          showToast('Lỗi tra cứu người mượn', err.message, 'danger');
+        }
+      }
+
+      function renderBorrowersTable(list) {
+        el.adminBorrowersTbody.innerHTML = '';
+        if (list.length === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 7;
+          td.style.textAlign = 'center';
+          td.style.color = 'var(--text-muted)';
+          td.textContent = 'Không có học sinh nào đang mượn sách khớp từ khóa.';
+          tr.appendChild(td);
+          el.adminBorrowersTbody.appendChild(tr);
+          return;
+        }
+
+        const frag = document.createDocumentFragment();
+        list.forEach((b) => {
+          const tr = document.createElement('tr');
+          [b.txId, b.studentName, b.studentClass, b.itemName, formatTime(b.borrowTime)].forEach((val, idx) => {
+            const td = document.createElement('td');
+            td.textContent = val;
+            if (idx === 0) td.style.fontFamily = 'monospace';
+            tr.appendChild(td);
+          });
+
+          const tdStatus = document.createElement('td');
+          const badge = document.createElement('span');
+          badge.className = 'badge badge-info';
+          badge.textContent = 'BORROWING';
+          tdStatus.appendChild(badge);
+          tr.appendChild(tdStatus);
+
+          const tdAct = document.createElement('td');
+          const btnRet = document.createElement('button');
+          btnRet.type = 'button';
+          btnRet.className = 'btn btn-primary btn-sm';
+          btnRet.textContent = 'XÁC NHẬN TRẢ SÁCH';
+          btnRet.addEventListener('click', () => processBookReturn(b, btnRet));
+          tdAct.appendChild(btnRet);
+          tr.appendChild(tdAct);
+
+          frag.appendChild(tr);
+        });
+        el.adminBorrowersTbody.appendChild(frag);
+      }
+
+      async function processBookReturn(item, btn) {
+        btn.disabled = true;
+        btn.textContent = 'Đang trả...';
+        try {
+          await callApi('returnItem', {
+            adminSessionToken: state.adminSessionToken,
+            txId: item.txId
+          });
+          showToast(
+            'Trả sách thành công',
+            `${item.studentName} đã trả "${item.itemName}". Log sẽ tự động xóa sau 30 ngày.`,
+            'success'
+          );
+          await refreshAdminData(true);
+        } catch (err) {
+          showToast('Lỗi trả sách', err.message, 'danger');
+          btn.disabled = false;
+          btn.textContent = 'XÁC NHẬN TRẢ SÁCH';
+        }
+      }
+
+      /* =====================================================================
+       * BOOK INVENTORY MANAGEMENT
+       * =================================================================== */
+      async function fetchAdminInventory() {
+        try {
+          const res = await callApi('getAvailableBooks');
+          state.books = res.books || [];
+          renderAdminInventory(state.books);
+        } catch (err) {
+          showToast('Lỗi tải kho sách', err.message, 'danger');
+        }
+      }
+
+      function renderAdminInventory(books) {
+        el.adminInventoryTbody.innerHTML = '';
+        if (books.length === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 6;
+          td.style.textAlign = 'center';
+          td.style.color = 'var(--text-muted)';
+          td.textContent = 'Kho sách đang trống. Hãy thêm sách mới ở biểu mẫu phía trên.';
+          tr.appendChild(td);
+          el.adminInventoryTbody.appendChild(tr);
+          return;
+        }
+
+        const frag = document.createDocumentFragment();
+        books.forEach((book) => {
+          const tr = document.createElement('tr');
+          [book.assetToken, book.itemName, book.category, String(book.totalQty), String(book.availableQty)].forEach((val, idx) => {
+            const td = document.createElement('td');
+            td.textContent = val;
+            if (idx === 0) td.style.fontFamily = 'monospace';
+            tr.appendChild(td);
+          });
+
+          const tdAct = document.createElement('td');
+          tdAct.style.display = 'flex';
+          tdAct.style.gap = '6px';
+          tdAct.style.flexWrap = 'wrap';
+
+          const btnEdit = document.createElement('button');
+          btnEdit.type = 'button';
+          btnEdit.className = 'btn btn-ghost btn-sm';
+          btnEdit.textContent = 'Sửa';
+          btnEdit.addEventListener('click', () => startEditBook(book));
+
+          const btnQr = document.createElement('button');
+          btnQr.type = 'button';
+          btnQr.className = 'btn btn-ghost btn-sm';
+          btnQr.textContent = 'QR Tài sản';
+          btnQr.addEventListener('click', () => previewAssetQrCard(book));
+
+          const btnDel = document.createElement('button');
+          btnDel.type = 'button';
+          btnDel.className = 'btn btn-danger btn-sm';
+          btnDel.textContent = 'Xóa';
+          btnDel.addEventListener('click', () => deleteBook(book));
+
+          tdAct.appendChild(btnEdit);
+          tdAct.appendChild(btnQr);
+          tdAct.appendChild(btnDel);
+          tr.appendChild(tdAct);
+          frag.appendChild(tr);
+        });
+        el.adminInventoryTbody.appendChild(frag);
+      }
+
+      function startEditBook(book) {
+        el.invFormTitle.textContent = `Chỉnh sửa Sách (${book.assetToken})`;
+        el.invAssetToken.value = book.assetToken;
+        el.invItemName.value = book.itemName;
+        el.invCategory.value = book.category;
+        el.invTotalQty.value = book.totalQty;
+        el.invAvailQty.value = book.availableQty;
+        el.invSubmitBtn.textContent = 'Lưu thay đổi';
+        el.invCancelEdit.classList.remove('hidden');
+      }
+
+      function resetInventoryForm() {
+        el.invFormTitle.textContent = 'Thêm / Cập nhật Sách Trong Kho';
+        el.invAssetToken.value = '';
+        el.inventoryForm.reset();
+        el.invTotalQty.value = 5;
+        el.invAvailQty.value = 5;
+        el.invSubmitBtn.textContent = '+ Thêm Sách Mới';
+        el.invCancelEdit.classList.add('hidden');
+      }
+
+      async function handleInventorySubmit(e) {
+        e.preventDefault();
+        const assetToken = el.invAssetToken.value.trim();
+        const operation = assetToken ? 'edit' : 'add';
+        el.invSubmitBtn.disabled = true;
+
+        try {
+          await callApi('manageInventory', {
+            adminSessionToken: state.adminSessionToken,
+            operation,
+            assetToken,
+            itemName: el.invItemName.value.trim(),
+            category: el.invCategory.value.trim() || 'Sách tham khảo',
+            totalQty: Number(el.invTotalQty.value),
+            availableQty: Number(el.invAvailQty.value)
+          });
+          showToast('Thành công', operation === 'add' ? 'Đã thêm sách mới và sinh mã AST-.' : 'Đã cập nhật sách.', 'success');
+          resetInventoryForm();
+          await fetchAdminInventory();
+        } catch (err) {
+          showToast('Lỗi kho sách', err.message, 'danger');
+        } finally {
+          el.invSubmitBtn.disabled = false;
+        }
+      }
+
+      async function deleteBook(book) {
+        if (!confirm(`Xác nhận xóa sách "${book.itemName}" (${book.assetToken})?`)) return;
+        try {
+          await callApi('manageInventory', {
+            adminSessionToken: state.adminSessionToken,
+            operation: 'delete',
+            assetToken: book.assetToken
+          });
+          showToast('Đã xóa', `Đã xóa ${book.itemName} khỏi kho.`, 'info');
+          await fetchAdminInventory();
+        } catch (err) {
+          showToast('Lỗi xóa sách', err.message, 'danger');
+        }
+      }
+
+      /* =====================================================================
+       * STUDENT & ASSET QR CARD GENERATOR + OFFLINE CSV EXPORT
+       * =================================================================== */
+      function renderQrGraphic(payloadText) {
+        el.qrCanvasContainer.innerHTML = '';
+        new QRCode(el.qrCanvasContainer, {
+          text: payloadText,
+          width: 170,
+          height: 170,
+          colorDark: '#0f172a',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      }
+
+      async function handleRegisterStudent(e) {
+        e.preventDefault();
+        const fullName = el.regFullName.value.trim();
+        const className = el.regClassName.value.trim();
+        try {
+          const res = await callApi('registerStudent', {
+            adminSessionToken: state.adminSessionToken,
+            fullName,
+            className
+          });
+          const stu = res.student;
+          el.cardHeaderTitle.textContent = 'THẺ THƯ VIỆN HỌC SINH 2FA';
+          el.cardSubtitle.textContent = 'Quét QR tại Kiosk & Nhập mã 2FA bằng chuột';
+          el.cardPrimaryText.textContent = stu.fullName;
+          el.cardSecondaryText.textContent = `Lớp: ${stu.className}`;
+          el.cardTokenText.textContent = stu.studentToken;
+          el.card2faCode.textContent = stu.twoFactorCode;
+          el.card2faWrap.classList.remove('hidden');
+          renderQrGraphic(stu.studentToken);
+          el.printableCardArea.classList.remove('hidden');
+          el.btnPrintQrCard.classList.remove('hidden');
+          el.registerStudentForm.reset();
+          showToast('Đã cấp thẻ mới', `Token ${stu.studentToken} | 2FA: ${stu.twoFactorCode}`, 'success');
+        } catch (err) {
+          showToast('Lỗi cấp thẻ học sinh', err.message, 'danger');
+        }
+      }
+
+      function previewAssetQrCard(book) {
+        switchAdminTab('qr-generator');
+        el.cardHeaderTitle.textContent = 'NHÃN QR TÀI SẢN THƯ VIỆN';
+        el.cardSubtitle.textContent = 'Dán lên bìa sách để quản lý tồn kho';
+        el.cardPrimaryText.textContent = book.itemName;
+        el.cardSecondaryText.textContent = book.category;
+        el.cardTokenText.textContent = book.assetToken;
+        el.card2faWrap.classList.add('hidden');
+        renderQrGraphic(book.assetToken);
+        el.printableCardArea.classList.remove('hidden');
+        el.btnPrintQrCard.classList.remove('hidden');
+      }
+
+      async function exportLogsToCsv() {
+        try {
+          const res = await callApi('exportAllLogs', { adminSessionToken: state.adminSessionToken });
+          const logs = res.logs || [];
+          const headers = [
+            'MaGiaoDich', 'MaHocSinh', 'HoTen', 'Lop',
+            'MaTaiSan', 'TenSach', 'TrangThai',
+            'ThoiGianDangKy', 'ThoiGianMuon', 'ThoiGianTra', 'GhiChu'
+          ];
+          const escapeCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+          const lines = [headers.map(escapeCsv).join(',')];
+
+          logs.forEach((row) => {
+            lines.push([
+              row.txId,
+              row.studentToken,
+              row.studentName,
+              row.studentClass,
+              row.assetToken,
+              row.itemName,
+              row.status,
+              row.requestTime ? formatTime(row.requestTime) : '',
+              row.borrowTime ? formatTime(row.borrowTime) : '',
+              row.returnTime ? formatTime(row.returnTime) : '',
+              row.notes
+            ].map(escapeCsv).join(','));
+          });
+
+          const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          const stamp = new Date().toISOString().slice(0, 10);
+          a.href = url;
+          a.download = `thuvien_kiosk_logs_${stamp}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          showToast('Xuất CSV hoàn tất', `Đã tải xuống ${logs.length} dòng lịch sử giao dịch.`, 'success');
+        } catch (err) {
+          showToast('Lỗi xuất CSV', err.message, 'danger');
+        }
+      }
+
+      /* =====================================================================
+       * UTILITIES & EVENT BINDINGS
+       * =================================================================== */
+      function switchAdminTab(tabName) {
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.tab === tabName);
+        });
+        document.getElementById('admin-tab-queue').classList.toggle('hidden', tabName !== 'queue');
+        document.getElementById('admin-tab-borrowers').classList.toggle('hidden', tabName !== 'borrowers');
+        document.getElementById('admin-tab-inventory').classList.toggle('hidden', tabName !== 'inventory');
+        document.getElementById('admin-tab-qr-generator').classList.toggle('hidden', tabName !== 'qr-generator');
+      }
+
+      function formatTime(epochMs) {
+        if (!epochMs) return '-';
+        return new Date(Number(epochMs)).toLocaleString('vi-VN');
+      }
+
+      function updateClock() {
+        el.liveClock.textContent = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+      }
+
+      function bindEvents() {
+        // Camera switch
+        el.cameraSelect.addEventListener('change', (e) => {
+          scanner.currentCameraId = e.target.value;
+          scanner.start(scanner.currentCameraId);
+        });
+
+        // Page visibility CPU optimization
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) {
+            scanner.pauseIfActive();
+          } else {
+            scanner.resumeIfAllowed();
+          }
+        });
+
+        // Manual / HID scanner fallback
+        el.manualQrForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          unlockAudio();
+          const val = el.manualStudentToken.value.trim();
+          if (!val) return;
+          onQrCodeScanned(val);
+        });
+
+        // 2FA Modal controls + physical keyboard fallback
+        el.btnClose2FA.addEventListener('click', close2FAModal);
+        window.addEventListener('keydown', (e) => {
+          if (el.modal2FA.classList.contains('hidden')) return;
+          if (e.key === 'Escape') {
+            close2FAModal();
+          } else if (e.key === 'Backspace') {
+            e.preventDefault();
+            popPinChar();
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            submitStudent2FA();
+          } else if (/^[a-z0-9]$/i.test(e.key)) {
+            e.preventDefault();
+            appendPinChar(e.key.toLowerCase());
+          }
+        });
+
+        // Student Catalog controls
+        el.catalogSearch.addEventListener('input', () => {
+          resetIdleTimer();
+          renderCatalogGrid();
+        });
+        el.btnRefreshCatalog.addEventListener('click', () => {
+          resetIdleTimer();
+          loadAvailableBooks();
+        });
+        el.btnKioskLogout.addEventListener('click', logoutStudentKiosk);
+        el.btnBackToCatalog.addEventListener('click', () => {
+          stopKioskPendingPoll();
+          setKioskStage('catalog');
+          startIdleTimer();
+          loadAvailableBooks();
+        });
+        el.btnFinishKioskSession.addEventListener('click', logoutStudentKiosk);
+
+        // Discreet Admin Exit Button & Auth Modal
+        el.btnAdminExit.addEventListener('click', openAdminAuthModal);
+        el.btnCloseAdminAuth.addEventListener('click', closeAdminAuthModal);
+        el.btnCancelAdminAuth.addEventListener('click', closeAdminAuthModal);
+        el.adminAuthForm.addEventListener('submit', handleAdminLogin);
+
+        // API Config Modal
+        el.btnOpenApiConfig.addEventListener('click', () => {
+          scanner.pauseIfActive();
+          el.apiUrlInput.value = localStorage.getItem(STORAGE_ENDPOINT_KEY) || '';
+          el.modalApiConfig.classList.remove('hidden');
+        });
+        const closeApiModal = () => {
+          el.modalApiConfig.classList.add('hidden');
+          scanner.resumeIfAllowed();
+        };
+        el.btnCloseApiConfig.addEventListener('click', closeApiModal);
+        el.btnCancelApiConfig.addEventListener('click', closeApiModal);
+        el.apiConfigForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const val = el.apiUrlInput.value.trim();
+          localStorage.setItem(STORAGE_ENDPOINT_KEY, val);
+          updateApiBadge();
+          closeApiModal();
+          showToast('Đã lưu Endpoint', 'URL kết nối Google Apps Script đã được cập nhật.', 'success');
+        });
+
+        // Admin Dashboard Tabs & Actions
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const tab = btn.dataset.tab;
+            switchAdminTab(tab);
+            if (tab === 'borrowers') fetchActiveBorrowers();
+            if (tab === 'inventory') fetchAdminInventory();
+          });
+        });
+
+        el.btnAdminRefreshAll.addEventListener('click', () => refreshAdminData(true));
+        el.btnExportCsv.addEventListener('click', exportLogsToCsv);
+        el.btnAdminLogout.addEventListener('click', () => handleAdminLogout(false));
+        el.borrowersSearchForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          fetchActiveBorrowers();
+        });
+        el.inventoryForm.addEventListener('submit', handleInventorySubmit);
+        el.invCancelEdit.addEventListener('click', resetInventoryForm);
+        el.registerStudentForm.addEventListener('submit', handleRegisterStudent);
+        el.btnPrintQrCard.addEventListener('click', () => window.print());
+      }
+
+      /* =====================================================================
+       * BOOTSTRAP
+       * =================================================================== */
+      function init() {
+        updateApiBadge();
+        updateClock();
+        setInterval(updateClock, 1000);
+        buildVirtualKeypads();
+        bindEvents();
+        scanner.initCameras();
+      }
+
+      document.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
