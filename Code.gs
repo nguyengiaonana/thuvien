@@ -154,6 +154,8 @@ function doPost(e) {
         return jsonResponse_(handleGetTransactionStatus_(payload));
       case 'getPendingRequests':
         return jsonResponse_(handleGetPendingRequests_(payload));
+      case 'getAdminSyncState':
+        return jsonResponse_(handleGetAdminSyncState_(payload));
       case 'confirmBorrowByAdmin':
         return jsonResponse_(handleConfirmBorrowByAdmin_(payload));
       case 'rejectBorrowByAdmin':
@@ -166,6 +168,10 @@ function doPost(e) {
         return jsonResponse_(handleSearchBorrowers_(payload));
       case 'registerStudent':
         return jsonResponse_(handleRegisterStudent_(payload));
+      case 'getCohortSummary':
+        return jsonResponse_(handleGetCohortSummary_(payload));
+      case 'bulkSetStudentStatusByYear':
+        return jsonResponse_(handleBulkSetStudentStatusByYear_(payload));
       case 'exportAllLogs':
         return jsonResponse_(handleExportAllLogs_(payload));
       default:
@@ -185,15 +191,15 @@ function doPost(e) {
  * ========================================================================== */
 
 /**
- * Verifies student QR token + 2-character alphanumeric 2FA code server-side.
+ * Verifies student QR token + 6-character mixed alphanumeric 2FA code server-side.
  * Issues a short-lived studentSessionToken in CacheService.
  */
 function handleVerifyStudent2FA_(payload) {
   const studentToken = String(payload.studentToken || '').trim();
   const pin = String(payload.pin || '').trim().toLowerCase();
 
-  if (!studentToken || !/^[a-z0-9]{2}$/.test(pin)) {
-    return { success: false, error: 'INVALID_INPUT', message: 'Mã QR hoặc mã 2FA 2 ký tự không hợp lệ.' };
+  if (!studentToken || !/^[a-z0-9]{6}$/.test(pin) || !/[a-z]/.test(pin) || !/[0-9]/.test(pin)) {
+    return { success: false, error: 'INVALID_INPUT', message: 'Mã QR hoặc mã 2FA 6 ký tự (gồm chữ và số) không hợp lệ.' };
   }
 
   const rateKey = 'RL_STU_' + studentToken;
@@ -206,7 +212,7 @@ function handleVerifyStudent2FA_(payload) {
   }
 
   const sheet = getSheet_(CONFIG.SHEETS.STUDENTS);
-  const rows = sheet.getDataRange().getValues();
+  const rows = sheet.getDataRange().getDisplayValues();
 
   for (let i = 1; i < rows.length; i++) {
     const rowToken = String(rows[i][0] || '').trim();
@@ -229,7 +235,8 @@ function handleVerifyStudent2FA_(payload) {
       const studentInfo = {
         studentToken: rowToken,
         fullName: String(rows[i][1] || ''),
-        className: String(rows[i][2] || '')
+        className: String(rows[i][2] || ''),
+        schoolYear: String(rows[i][6] || '')
       };
 
       CacheService.getScriptCache().put(
@@ -481,6 +488,145 @@ function handleGetPendingRequests_(payload) {
 
   pending.sort(function (a, b) { return b.requestTime - a.requestTime; });
   return { success: true, pending: pending, serverTime: Date.now() };
+}
+
+/**
+ * Combined real-time sync endpoint for Librarian / Admin Desk.
+ * Keeps Queue, Inventory, Active Borrowers, and Cohorts synchronized across multiple machines in 1 request.
+ */
+function handleGetAdminSyncState_(payload) {
+  if (!validateAdminSession_(payload.adminSessionToken)) {
+    return { success: false, error: 'UNAUTHORIZED', message: 'Phiên Thủ thư hết hạn hoặc không hợp lệ.' };
+  }
+
+  const query = String(payload.query || '').trim().toLowerCase();
+
+  // 1. Inventory
+  const invSheet = getSheet_(CONFIG.SHEETS.INVENTORY);
+  const invRows = invSheet.getDataRange().getValues();
+  const books = [];
+  const stockMap = {};
+  for (let k = 1; k < invRows.length; k++) {
+    const assetToken = String(invRows[k][0] || '').trim();
+    if (!assetToken) continue;
+    const avail = Number(invRows[k][4] || 0);
+    stockMap[assetToken] = avail;
+    books.push({
+      assetToken: assetToken,
+      itemName: String(invRows[k][1] || ''),
+      category: String(invRows[k][2] || ''),
+      totalQty: Number(invRows[k][3] || 0),
+      availableQty: avail,
+      updatedAt: Number(invRows[k][5] || 0)
+    });
+  }
+
+  // 2. Transactions (Pending + Active Borrowers)
+  const txSheet = getSheet_(CONFIG.SHEETS.TRANSACTIONS);
+  const txRows = txSheet.getDataRange().getDisplayValues();
+  const txRawRows = txSheet.getDataRange().getValues();
+  const pending = [];
+  const borrowers = [];
+
+  for (let i = 1; i < txRows.length; i++) {
+    const txId = String(txRows[i][0] || '').trim();
+    if (!txId) continue;
+    const status = String(txRows[i][6] || '').trim();
+    const studentToken = String(txRows[i][1] || '');
+    const studentName = String(txRows[i][2] || '');
+    const studentClass = String(txRows[i][3] || '');
+    const assetToken = String(txRows[i][4] || '');
+    const itemName = String(txRows[i][5] || '');
+    const requestTime = Number(txRawRows[i][7] || 0);
+    const borrowTime = Number(txRawRows[i][8] || 0);
+
+    if (status === 'PENDING_CONFIRMATION') {
+      pending.push({
+        txId: txId,
+        studentToken: studentToken,
+        studentName: studentName,
+        studentClass: studentClass,
+        assetToken: assetToken,
+        itemName: itemName,
+        status: 'PENDING_CONFIRMATION',
+        requestTime: requestTime,
+        currentAvailableQty: stockMap.hasOwnProperty(assetToken) ? stockMap[assetToken] : 0
+      });
+    } else if (status === 'BORROWING') {
+      if (
+        !query ||
+        studentName.toLowerCase().indexOf(query) !== -1 ||
+        studentClass.toLowerCase().indexOf(query) !== -1 ||
+        itemName.toLowerCase().indexOf(query) !== -1 ||
+        txId.toLowerCase().indexOf(query) !== -1
+      ) {
+        borrowers.push({
+          txId: txId,
+          studentToken: studentToken,
+          studentName: studentName,
+          studentClass: studentClass,
+          assetToken: assetToken,
+          itemName: itemName,
+          status: 'BORROWING',
+          requestTime: requestTime,
+          borrowTime: borrowTime
+        });
+      }
+    }
+  }
+
+  pending.sort(function (a, b) { return b.requestTime - a.requestTime; });
+  borrowers.sort(function (a, b) { return b.borrowTime - a.borrowTime; });
+
+  // 3. Students Cohorts & Duplicate Check
+  const stuSheet = getSheet_(CONFIG.SHEETS.STUDENTS);
+  ensureStudentsSchoolYearCol_(stuSheet);
+  const stuRows = stuSheet.getDataRange().getDisplayValues();
+  const groups = {};
+  const nameClassSeen = {};
+
+  for (let s = 1; s < stuRows.length; s++) {
+    const token = String(stuRows[s][0] || '').trim();
+    if (!token) continue;
+    const fullName = String(stuRows[s][1] || '').trim();
+    const className = String(stuRows[s][2] || '').trim();
+    const schoolYear = String(stuRows[s][6] || '').trim() || '(Chưa gắn năm học)';
+    const stuStatus = String(stuRows[s][5] || 'ACTIVE').trim();
+
+    if (!groups[schoolYear]) {
+      groups[schoolYear] = { schoolYear: schoolYear, activeCount: 0, disabledCount: 0, totalCount: 0 };
+    }
+    groups[schoolYear].totalCount++;
+    if (stuStatus === 'ACTIVE') {
+      groups[schoolYear].activeCount++;
+      const dupKey = normalizeTextKey_(fullName) + '||' + normalizeTextKey_(className);
+      if (!nameClassSeen[dupKey]) {
+        nameClassSeen[dupKey] = { fullName: fullName, className: className, tokens: [] };
+      }
+      nameClassSeen[dupKey].tokens.push(token);
+    } else {
+      groups[schoolYear].disabledCount++;
+    }
+  }
+
+  const duplicates = [];
+  Object.keys(nameClassSeen).forEach(function (k) {
+    if (nameClassSeen[k].tokens.length > 1) {
+      duplicates.push(nameClassSeen[k]);
+    }
+  });
+
+  const cohorts = Object.keys(groups).sort().map(function (k) { return groups[k]; });
+
+  return {
+    success: true,
+    pending: pending,
+    books: books,
+    borrowers: borrowers,
+    cohorts: cohorts,
+    duplicates: duplicates,
+    serverTime: Date.now()
+  };
 }
 
 /**
@@ -834,7 +980,7 @@ function handleSearchBorrowers_(payload) {
 
 /**
  * Registers a new Student:
- * Generates cryptographically random Student Token (STU-xxxxxx) & 2-char 2FA code ([a-z0-9]).
+ * Generates cryptographically random Student Token (STU-xxxxxx) & 6-char mixed 2FA code ([a-z0-9] with letters + digits).
  * Stores salted hash in Google Sheets and returns plaintext 2FA code ONCE for QR Card printing.
  */
 function handleRegisterStudent_(payload) {
@@ -844,28 +990,63 @@ function handleRegisterStudent_(payload) {
 
   const fullName = String(payload.fullName || '').trim();
   const className = String(payload.className || '').trim();
+  const schoolYear = String(payload.schoolYear || '').trim();
 
-  if (!fullName || !className) {
-    return { success: false, error: 'INVALID_INPUT', message: 'Vui lòng nhập đầy đủ Họ tên và Lớp.' };
+  if (!fullName || !className || !schoolYear) {
+    return { success: false, error: 'INVALID_INPUT', message: 'Vui lòng nhập đầy đủ Họ tên, Lớp và Năm học / Khóa (VD: 2023-2027).' };
   }
 
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
     const stuSheet = getSheet_(CONFIG.SHEETS.STUDENTS);
+    ensureStudentsSchoolYearCol_(stuSheet);
+
+    // Use getDisplayValues() so class names like "9/11" aren't read as Date objects
+    const existingRows = stuSheet.getDataRange().getDisplayValues();
+    const normName = normalizeTextKey_(fullName);
+    const normClass = normalizeTextKey_(className);
+    const normYear = normalizeTextKey_(schoolYear);
+    const allowDuplicate = Boolean(payload.allowDuplicate);
+
+    if (!allowDuplicate) {
+      for (let i = 1; i < existingRows.length; i++) {
+        const rowToken = String(existingRows[i][0] || '').trim();
+        if (!rowToken) continue;
+        const rowName = normalizeTextKey_(existingRows[i][1]);
+        const rowClass = normalizeTextKey_(existingRows[i][2]);
+        const rowStatus = String(existingRows[i][5] || 'ACTIVE').trim();
+        const rowYear = normalizeTextKey_(existingRows[i][6]);
+
+        if (rowName === normName && rowClass === normClass && (rowStatus === 'ACTIVE' || rowYear === normYear)) {
+          return {
+            success: false,
+            error: 'DUPLICATE_STUDENT',
+            existingToken: rowToken,
+            message: 'Cảnh báo: Đã tồn tại học sinh "' + fullName + '" trong lớp "' + className + '" (Mã thẻ: ' + rowToken + ').'
+          };
+        }
+      }
+    }
+
     const studentToken = generateUniqueToken_(CONFIG.TOKEN_PREFIX.STUDENT, 6, stuSheet, 0);
-    const twoFactorCode = generateSecureRandomString(2); // lowercase [a-z0-9]
+    const twoFactorCode = generateMixed2FACode_(6); // 6 chars mixed [a-z] and [0-9]
     const twoFactorHash = sha256Hex(studentToken + ':' + twoFactorCode);
     const now = Date.now();
 
-    stuSheet.appendRow([
+    // Format text columns as Plain Text '@' BEFORE writing so "9/11" never becomes a Date
+    const nextRow = stuSheet.getLastRow() + 1;
+    const targetRange = stuSheet.getRange(nextRow, 1, 1, 7);
+    targetRange.setNumberFormats([['@', '@', '@', '@', '0', '@', '@']]);
+    targetRange.setValues([[
       studentToken,
       fullName,
       className,
       twoFactorHash,
       now,
-      'ACTIVE'
-    ]);
+      'ACTIVE',
+      schoolYear
+    ]]);
 
     return {
       success: true,
@@ -873,9 +1054,116 @@ function handleRegisterStudent_(payload) {
         studentToken: studentToken,
         fullName: fullName,
         className: className,
+        schoolYear: schoolYear,
         twoFactorCode: twoFactorCode,
         createdAt: now
       }
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Returns student account counts grouped by schoolYear (cohort) for bulk management.
+ */
+function handleGetCohortSummary_(payload) {
+  if (!validateAdminSession_(payload.adminSessionToken)) {
+    return { success: false, error: 'UNAUTHORIZED', message: 'Phiên Thủ thư hết hạn hoặc không hợp lệ.' };
+  }
+
+  const stuSheet = getSheet_(CONFIG.SHEETS.STUDENTS);
+  ensureStudentsSchoolYearCol_(stuSheet);
+  const rows = stuSheet.getDataRange().getDisplayValues();
+  const groups = {};
+  const nameClassSeen = {};
+
+  for (let i = 1; i < rows.length; i++) {
+    const token = String(rows[i][0] || '').trim();
+    if (!token) continue;
+    const fullName = String(rows[i][1] || '').trim();
+    const className = String(rows[i][2] || '').trim();
+    const schoolYear = String(rows[i][6] || '').trim() || '(Chưa gắn năm học)';
+    const status = String(rows[i][5] || 'ACTIVE').trim();
+
+    if (!groups[schoolYear]) {
+      groups[schoolYear] = { schoolYear: schoolYear, activeCount: 0, disabledCount: 0, totalCount: 0 };
+    }
+    groups[schoolYear].totalCount++;
+    if (status === 'ACTIVE') {
+      groups[schoolYear].activeCount++;
+      const dupKey = normalizeTextKey_(fullName) + '||' + normalizeTextKey_(className);
+      if (!nameClassSeen[dupKey]) {
+        nameClassSeen[dupKey] = { fullName: fullName, className: className, tokens: [] };
+      }
+      nameClassSeen[dupKey].tokens.push(token);
+    } else {
+      groups[schoolYear].disabledCount++;
+    }
+  }
+
+  const duplicates = [];
+  Object.keys(nameClassSeen).forEach(function (k) {
+    if (nameClassSeen[k].tokens.length > 1) {
+      duplicates.push(nameClassSeen[k]);
+    }
+  });
+
+  const cohorts = Object.keys(groups).sort().map(function (k) { return groups[k]; });
+  return { success: true, cohorts: cohorts, duplicates: duplicates };
+}
+
+/**
+ * Bulk disables or re-activates all student accounts belonging to a specific schoolYear.
+ */
+function handleBulkSetStudentStatusByYear_(payload) {
+  if (!validateAdminSession_(payload.adminSessionToken)) {
+    return { success: false, error: 'UNAUTHORIZED', message: 'Phiên Thủ thư hết hạn hoặc không hợp lệ.' };
+  }
+
+  const schoolYear = String(payload.schoolYear || '').trim();
+  const targetStatus = String(payload.targetStatus || 'DISABLED').trim().toUpperCase();
+
+  if (!schoolYear) {
+    return { success: false, error: 'INVALID_INPUT', message: 'Vui lòng nhập hoặc chọn Năm học cần thao tác.' };
+  }
+  if (targetStatus !== 'DISABLED' && targetStatus !== 'ACTIVE') {
+    return { success: false, error: 'INVALID_INPUT', message: 'Trạng thái mục tiêu phải là DISABLED hoặc ACTIVE.' };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const stuSheet = getSheet_(CONFIG.SHEETS.STUDENTS);
+    ensureStudentsSchoolYearCol_(stuSheet);
+    const rows = stuSheet.getDataRange().getDisplayValues();
+    let updatedCount = 0;
+
+    for (let i = 1; i < rows.length; i++) {
+      const token = String(rows[i][0] || '').trim();
+      if (!token) continue;
+      const rowYear = String(rows[i][6] || '').trim();
+      const currentStatus = String(rows[i][5] || 'ACTIVE').trim();
+
+      if (rowYear === schoolYear && currentStatus !== targetStatus) {
+        stuSheet.getRange(i + 1, 6).setValue(targetStatus);
+        updatedCount++;
+      }
+    }
+
+    const tgMsg = [
+      targetStatus === 'DISABLED' ? '🔒 *VÔ HIỆU HÓA KHÓA HỌC SINH*' : '🔓 *KÍCH HOẠT LẠI KHÓA HỌC SINH*',
+      '• Năm học / Khóa: *' + escapeMarkdown_(schoolYear) + '*',
+      '• Số tài khoản cập nhật: *' + updatedCount + '*',
+      '• Thời gian: ' + formatDateVN_(Date.now())
+    ].join('\n');
+    sendTelegramNotification_(tgMsg);
+
+    return {
+      success: true,
+      schoolYear: schoolYear,
+      targetStatus: targetStatus,
+      updatedCount: updatedCount
     };
   } finally {
     lock.releaseLock();
@@ -993,6 +1281,19 @@ function clearRateLimit_(key) {
 }
 
 /**
+ * Generates a mixed lowercase alphanumeric 2FA code guaranteed to contain both [a-z] and [0-9].
+ */
+function generateMixed2FACode_(length) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const candidate = generateSecureRandomString(length);
+    if (/[a-z]/.test(candidate) && /[0-9]/.test(candidate)) {
+      return candidate;
+    }
+  }
+  return 'a1' + generateSecureRandomString(Math.max(0, length - 2));
+}
+
+/**
  * Generates unbiased lowercase alphanumeric strings [a-z0-9] using SHA-256 over UUIDs.
  */
 function generateSecureRandomString(length) {
@@ -1092,12 +1393,18 @@ function getSheet_(name) {
   return sheet;
 }
 
+function ensureStudentsSchoolYearCol_(sheet) {
+  if (sheet && sheet.getLastRow() >= 1 && sheet.getLastColumn() < 7) {
+    sheet.getRange(1, 7).setValue('schoolYear');
+  }
+}
+
 function ensureSchema_() {
   const ss = getSpreadsheet_();
   const definitions = [
     {
       name: CONFIG.SHEETS.STUDENTS,
-      headers: ['studentToken', 'fullName', 'className', 'twoFactorHash', 'createdAt', 'status']
+      headers: ['studentToken', 'fullName', 'className', 'twoFactorHash', 'createdAt', 'status', 'schoolYear']
     },
     {
       name: CONFIG.SHEETS.INVENTORY,
@@ -1122,12 +1429,18 @@ function ensureSchema_() {
     } else if (sheet.getLastRow() === 0) {
       sheet.appendRow(def.headers);
       sheet.setFrozenRows(1);
+    } else if (def.name === CONFIG.SHEETS.STUDENTS) {
+      ensureStudentsSchoolYearCol_(sheet);
     }
   });
 }
 
 function formatDateVN_(epochMs) {
   return Utilities.formatDate(new Date(epochMs), 'Asia/Ho_Chi_Minh', 'dd/MM/yyyy HH:mm:ss');
+}
+
+function normalizeTextKey_(str) {
+  return String(str || '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 function escapeMarkdown_(str) {
